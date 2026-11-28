@@ -6,7 +6,7 @@
 //   2. Extracts the map instance via the React fiber tree
 //   3. Fetches the user's VeloViewer explorer tile data
 //   4. Draws tile overlays (visited tiles, max square, max clump, grid, new tiles)
-//   5. Adds a toggle in the Layers panel
+//   5. Adds a toggle beside the Layers button
 // =============================================================================
 
 (function () {
@@ -376,28 +376,18 @@
   }
 
   // =========================================================================
-  // 4. UI — inject a toggle into the RWGPS Layers panel
+  // 4. UI — place the toggle beside the RWGPS Layers button
   // =========================================================================
-  var toggleInjected = false;
+  var toggleControl = null;
+  var togglePlacementInterval = null;
 
   function addTogglePlaceholder(text) {
-    removeOldToggle();
-    injectToggleItem(text, false, true);
-  }
-
-  function removeOldToggle() {
-    var old = document.getElementById('vv-rwgps-layer-item');
-    if (old) old.remove();
-    var floating = document.getElementById('vv-rwgps-floating');
-    if (floating) floating.remove();
-    toggleInjected = false;
+    renderToggle(text, false);
   }
 
   function showToggleAndDraw() {
     console.info('[VV-RWGPS] showToggleAndDraw called');
-    removeOldToggle();
-    injectToggleItem('VeloViewer Explorer', true, false);
-    toggleInjected = true;
+    renderToggle('VeloViewer Explorer', true);
     if (vv_explorerChecked) {
       console.info('[VV-RWGPS] Starting draw loop (toggle was ON)');
       startDrawLoop();
@@ -406,129 +396,79 @@
     }
   }
 
-  // Injects a list-item into the Layers dropdown that mimics the native RWGPS style.
-  // We watch for the Layers list to appear (it may be closed) using a MutationObserver.
-  function injectToggleItem(label, interactive, isPlaceholder) {
-    // We need to inject into the <ul> inside the Layers dropdown.
-    // Because the dropdown may not be open, we use an interval + observer approach.
-    var injected = false;
-
-    function tryInject() {
-      if (injected) return true;
-
-      // Find the Layers button
-      var layersBtn = findLayersButton();
-      if (!layersBtn) return false;
-
-      // The <ul> list is a sibling or child near the button
-      var panel = layersBtn.closest('div') || layersBtn.parentElement;
-      if (!panel) return false;
-      var list = panel.querySelector('ul');
-
-      // If the list isn't visible yet, we inject a persistent container next to
-      // the map controls instead (always visible).
-      if (!list) {
-        injectFloatingToggle(label, interactive, isPlaceholder);
-        injected = true;
-        return true;
-      }
-
-      // Create a list item matching RWGPS style
-      var li = document.createElement('li');
-      li.id = 'vv-rwgps-layer-item';
-      li.style.cssText = 'padding: 8px 12px;';
-
-      if (isPlaceholder) {
-        li.innerHTML = '<span style="font-size:13px;color:#888;">' + label + '</span>';
-      } else {
-        li.innerHTML =
-          '<div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;" id="vv-rwgps-toggle-row">' +
-            '<div style="display:flex;align-items:center;gap:8px;">' +
-              '<svg fill="#ff032e" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 95 95" width="20" height="20">' +
-                '<g transform="matrix(1.25,0,0,-1.25,0,106.3)">' +
-                  '<g transform="translate(6.8,78.1)"><path d="M0,0 27.3,-53.9 54.6,0 38.4,0 27.3,-21.7 16.3,0Z" style="fill:#393532"/></g>' +
-                  '<g transform="translate(23,78.1)"><path d="M0,0 27.3,-53.9 54.6,0 38.3,0 27.3,-21.7 16.3,0Z" style="fill:#ff032e"/></g>' +
-                '</g>' +
-              '</svg>' +
-              '<span style="font-size:13px;font-weight:500;">' + label + '</span>' +
-            '</div>' +
-            '<div id="vv-rwgps-switch" role="switch" aria-checked="' + (vv_explorerChecked ? 'true' : 'false') + '" ' +
-              'style="width:36px;height:20px;border-radius:10px;background:' + (vv_explorerChecked ? '#ff032e' : '#ccc') + ';position:relative;cursor:pointer;transition:background 0.2s;">' +
-              '<div style="width:16px;height:16px;border-radius:50%;background:#fff;position:absolute;top:2px;' +
-                (vv_explorerChecked ? 'left:18px' : 'left:2px') + ';transition:left 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></div>' +
-            '</div>' +
-          '</div>';
-      }
-
-      list.appendChild(li);
-
-      if (interactive) {
-        var row = document.getElementById('vv-rwgps-toggle-row');
-        if (row) row.addEventListener('click', toggleExplorer);
-      }
-
-      injected = true;
-      return true;
-    }
-
-    // Try immediately, then poll (the Layers panel may open/close)
-    if (!tryInject()) {
-      var attempts = 0;
-      var iv = setInterval(function () {
-        if (tryInject() || ++attempts > 200) clearInterval(iv);
-      }, 500);
-    }
-  }
-
-  // Floating toggle shown next to map controls (always visible regardless of
-  // whether Layers panel is open)
-  function injectFloatingToggle(label, interactive, isPlaceholder) {
-    if (document.getElementById('vv-rwgps-floating')) return;
-    var container = document.createElement('div');
+  function renderToggle(label, interactive) {
+    if (toggleControl) toggleControl.remove();
+    var container = document.createElement(interactive ? 'button' : 'div');
     container.id = 'vv-rwgps-floating';
     container.style.cssText =
-      'position:absolute;top:50px;right:10px;z-index:100;background:rgba(255,255,255,0.95);' +
-      'border-radius:8px;padding:6px 12px;box-shadow:0 2px 6px rgba(0,0,0,0.15);' +
-      'display:flex;align-items:center;gap:8px;font-family:system-ui,sans-serif;font-size:13px;cursor:pointer;';
+      'display:flex;flex:none;align-items:center;gap:6px;height:30px;box-sizing:border-box;padding:2px 10px;' +
+      'background:#fff;border:0;border-radius:4px;box-shadow:1px 1px 5px rgba(0,0,0,0.25);' +
+      'font:500 13px/24px aktiv-grotesk,"Open Sans",Arial,sans-serif;white-space:nowrap;';
 
-    if (isPlaceholder) {
-      container.innerHTML = '<span style="color:#888;">' + label + '</span>';
+    if (!interactive) {
+      container.setAttribute('role', 'status');
+      container.style.color = '#687575';
+      container.textContent = label;
     } else {
+      container.type = 'button';
+      container.setAttribute('role', 'switch');
+      container.setAttribute('aria-checked', String(vv_explorerChecked));
+      container.style.color = '#374242';
+      container.style.cursor = 'pointer';
+      container.style.pointerEvents = 'auto';
       container.innerHTML =
-        '<svg fill="#ff032e" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 95 95" width="18" height="18">' +
+        '<svg aria-hidden="true" fill="#ff032e" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 95 95" width="18" height="18">' +
           '<g transform="matrix(1.25,0,0,-1.25,0,106.3)">' +
             '<g transform="translate(6.8,78.1)"><path d="M0,0 27.3,-53.9 54.6,0 38.4,0 27.3,-21.7 16.3,0Z" style="fill:#393532"/></g>' +
             '<g transform="translate(23,78.1)"><path d="M0,0 27.3,-53.9 54.6,0 38.3,0 27.3,-21.7 16.3,0Z" style="fill:#ff032e"/></g>' +
           '</g>' +
         '</svg>' +
         '<span>' + label + '</span>' +
-        '<div id="vv-rwgps-switch" role="switch" aria-checked="' + (vv_explorerChecked ? 'true' : 'false') + '" ' +
+        '<span id="vv-rwgps-switch" aria-hidden="true" ' +
           'style="width:36px;height:20px;border-radius:10px;background:' + (vv_explorerChecked ? '#ff032e' : '#ccc') + ';position:relative;transition:background 0.2s;">' +
-          '<div style="width:16px;height:16px;border-radius:50%;background:#fff;position:absolute;top:2px;' +
-            (vv_explorerChecked ? 'left:18px' : 'left:2px') + ';transition:left 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></div>' +
-        '</div>';
-    }
-
-    // Place it above the map — the .maplibregl-map container has overflow:hidden
-    // so we go up to its parent which holds the map + controls.
-    var mapContainer = document.querySelector('.maplibregl-map');
-    var target = (mapContainer && mapContainer.parentElement) ? mapContainer.parentElement : document.body;
-    target.style.position = 'relative';
-    target.appendChild(container);
-    console.info('[VV-RWGPS] Floating toggle injected into', target.tagName + '.' + target.className);
-
-    if (interactive) {
+          '<span style="width:16px;height:16px;border-radius:50%;background:#fff;position:absolute;top:2px;' +
+            (vv_explorerChecked ? 'left:18px' : 'left:2px') + ';transition:left 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></span>' +
+        '</span>';
       container.addEventListener('click', toggleExplorer);
     }
+
+    toggleControl = container;
+    placeToggle();
+    // The planner can mount or replace its map controls after the extension starts.
+    if (!togglePlacementInterval) togglePlacementInterval = setInterval(placeToggle, 500);
   }
 
-  function findLayersButton() {
-    // The Layers button contains text "Layers"
-    var buttons = document.querySelectorAll('button');
-    for (var i = 0; i < buttons.length; i++) {
-      if (buttons[i].textContent.trim() === 'Layers') return buttons[i];
+  function placeToggle() {
+    var row = document.querySelector('[class*="_mapTopRightControl_"]');
+    var buttons = row ? row.querySelectorAll('button') : [];
+    var layersButton = Array.from(buttons).find(function (button) {
+      return button.textContent.trim() === 'Layers' || button.getAttribute('aria-label') === 'Layers';
+    });
+
+    if (layersButton) {
+      var menu = layersButton;
+      while (menu.parentElement !== row) menu = menu.parentElement;
+
+      var rowStyle = getComputedStyle(row);
+      var rightToLeft = (rowStyle.flexDirection === 'row-reverse') !== (rowStyle.direction === 'rtl');
+      var adjacent = rightToLeft ? menu.nextElementSibling === toggleControl : toggleControl.nextElementSibling === menu;
+      if (!adjacent) {
+        Object.assign(toggleControl.style, { position: '', top: '', right: '', zIndex: '' });
+        row.insertBefore(toggleControl, rightToLeft ? menu.nextElementSibling : menu);
+      }
+      return;
     }
-    return null;
+
+    // Some map types lack a Layers button. Keep the toggle above the map in that case.
+    var map = document.querySelector('.maplibregl-map');
+    var target = map && map.parentElement;
+    if (!target || toggleControl.parentElement === target) return;
+    if (getComputedStyle(target).position === 'static') target.style.position = 'relative';
+    toggleControl.style.position = 'absolute';
+    toggleControl.style.top = '50px';
+    toggleControl.style.right = '10px';
+    toggleControl.style.zIndex = '100';
+    target.appendChild(toggleControl);
   }
 
   function toggleExplorer(e) {
@@ -538,6 +478,7 @@
     try { localStorage.setItem('vv_rwgps_explorerChecked', vv_explorerChecked ? '1' : '0'); } catch (e) {}
     updateSwitchUI();
     if (vv_explorerChecked) {
+      showAllLayers();
       startDrawLoop();
     } else {
       hideAllLayers();
@@ -545,9 +486,9 @@
   }
 
   function updateSwitchUI() {
+    toggleControl.setAttribute('aria-checked', String(vv_explorerChecked));
     var sw = document.getElementById('vv-rwgps-switch');
     if (!sw) return;
-    sw.setAttribute('aria-checked', vv_explorerChecked ? 'true' : 'false');
     sw.style.background = vv_explorerChecked ? '#ff032e' : '#ccc';
     var knob = sw.firstElementChild;
     if (knob) knob.style.left = vv_explorerChecked ? '18px' : '2px';
@@ -566,6 +507,7 @@
   ];
 
   function hideAllLayers() {
+    if (!vv_map.getStyle()) return;
     VV_LAYERS.forEach(function (name) {
       if (vv_map.getLayer(name + 'Layer')) {
         vv_map.setLayoutProperty(name + 'Layer', 'visibility', 'none');
@@ -574,6 +516,7 @@
   }
 
   function showAllLayers() {
+    if (!vv_map.getStyle()) return;
     VV_LAYERS.forEach(function (name) {
       if (vv_map.getLayer(name + 'Layer')) {
         vv_map.setLayoutProperty(name + 'Layer', 'visibility', 'visible');
@@ -593,6 +536,8 @@
 
   function drawTilesOnce() {
     if (!vv_explorerChecked || !vv_allTiles || !vv_explorerConfig) return;
+    // getStyle() is undefined while the basemap style is (re)loading
+    if (!vv_map.getStyle()) return;
 
     // Grid lines
     if (vv_explorerTileLineData.length === 0) generateTileLines();

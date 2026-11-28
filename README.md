@@ -12,7 +12,7 @@ This is an independent experimental project, *it is not created by or affiliated
 - **Grid lines** — tile boundaries are drawn at zoom ≥ 10.
 - **New-tile detection** — tiles your planned route passes through that you haven't visited yet are highlighted in yellow.
 - **Satellite-aware colors** — colors automatically adapt when a satellite/aerial basemap is active.
-- **Floating toggle** — an always-visible toggle in the top-right of the map lets you show/hide the overlay without opening any menu.
+- **VeloViewer Explorer toggle** — use the switch immediately to the left of **Layers** in the map toolbar to show or hide the overlay.
 
 ## How It Works
 
@@ -67,7 +67,7 @@ Tile coordinates arrive as a polyline-encoded string (field `t`). After decoding
 1. Clone or download this repository.
 2. Open `chrome://extensions` in Chrome/Chromium.
 3. Enable **Developer mode** (top-right toggle).
-4. Click **Load unpacked** and select the `rwgps-extension/` folder.
+4. Click **Load unpacked** and select the `veloviewer-rwgps-extension/` folder. If it is already installed, click **Reload** on the extension card.
 5. Navigate to [ridewithgps.com/routes/new](https://ridewithgps.com/routes/new) or open an existing route for editing.
 
 ## First-time setup
